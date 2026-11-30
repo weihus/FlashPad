@@ -151,6 +151,8 @@ async function toggleResident() {
     showFeedback('无法更改常驻状态', 3000);
   } finally {
     pin.disabled = false;
+    // Clicking the pin can leave focus on the button; typing should keep working.
+    if (document.activeElement !== editor) editor.focus({ preventScroll: true });
   }
 }
 
