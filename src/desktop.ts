@@ -1,21 +1,21 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 
 export const inDesktop = isTauri();
-const appWindow = inDesktop ? getCurrentWindow() : undefined;
 
 export async function hideWindow() {
-  if (appWindow) {
-    await appWindow.hide();
+  if (inDesktop) {
+    await invoke('hide_editor');
   } else if (document.activeElement instanceof HTMLElement) {
     document.activeElement.blur();
   }
 }
 
-export async function setPinned(pinned: boolean) {
-  await appWindow?.setAlwaysOnTop(pinned);
+export function setResident(resident: boolean) {
+  return inDesktop
+    ? invoke<boolean>('set_resident', { resident })
+    : Promise.resolve(resident);
 }
 
 export function copyText(text: string) {
@@ -28,6 +28,10 @@ export function onEditorOpened(callback: () => void) {
 
 export function onDesktopNotice(callback: (message: string) => void) {
   return inDesktop ? listen<string>('desktop-notice', ({ payload }) => callback(payload)) : Promise.resolve();
+}
+
+export function onResidentChanged(callback: (resident: boolean) => void) {
+  return inDesktop ? listen<boolean>('resident-changed', ({ payload }) => callback(payload)) : Promise.resolve();
 }
 
 export function shortcutUnavailable() {

@@ -14,11 +14,48 @@ const MAIN_WINDOW: &str = "main";
 #[derive(Default)]
 struct PendingOpen(AtomicBool);
 
+// Kept on top between copies. Never outlives the editor being visible.
+#[derive(Default)]
+struct Resident(AtomicBool);
+
 struct ShortcutUnavailable(bool);
 
 #[tauri::command]
 fn shortcut_unavailable(state: tauri::State<'_, ShortcutUnavailable>) -> bool {
     state.0
+}
+
+#[tauri::command]
+fn set_resident(app: AppHandle, resident: bool) -> tauri::Result<bool> {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return Ok(false);
+    };
+    window.set_always_on_top(resident)?;
+    app.state::<Resident>().0.store(resident, Ordering::Relaxed);
+    Ok(resident)
+}
+
+#[tauri::command]
+fn hide_editor(app: AppHandle) -> tauri::Result<()> {
+    dismiss_editor(&app)
+}
+
+fn is_resident(app: &AppHandle) -> bool {
+    app.state::<Resident>().0.load(Ordering::Relaxed)
+}
+
+// Hiding the editor always ends resident mode.
+fn dismiss_editor(app: &AppHandle) -> tauri::Result<()> {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return Ok(());
+    };
+    if app.state::<Resident>().0.swap(false, Ordering::Relaxed) {
+        if let Err(error) = window.set_always_on_top(false) {
+            eprintln!("FlashPad window: {error}");
+        }
+        let _ = window.emit("resident-changed", false);
+    }
+    window.hide()
 }
 
 fn show_editor(app: &AppHandle, toggle: bool) -> tauri::Result<()> {
@@ -28,7 +65,13 @@ fn show_editor(app: &AppHandle, toggle: bool) -> tauri::Result<()> {
 
     if window.is_visible()? && !window.is_minimized()? {
         if toggle {
-            return window.hide();
+            // Resident while the user is in another app: the shortcut returns
+            // to the editor instead of dismissing it.
+            if is_resident(app) && !window.is_focused()? {
+                window.set_focus()?;
+                return window.emit("editor-opened", ());
+            }
+            return dismiss_editor(app);
         }
     } else {
         window.center()?;
@@ -135,6 +178,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(PendingOpen::default())
+        .manage(Resident::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             request_editor(app, false);
         }))
@@ -152,7 +196,11 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![shortcut_unavailable])
+        .invoke_handler(tauri::generate_handler![
+            shortcut_unavailable,
+            set_resident,
+            hide_editor
+        ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -175,7 +223,7 @@ pub fn run() {
             if window.label() == MAIN_WINDOW {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    if let Err(error) = window.hide() {
+                    if let Err(error) = dismiss_editor(window.app_handle()) {
                         eprintln!("FlashPad window: {error}");
                     }
                 }

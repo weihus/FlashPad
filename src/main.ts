@@ -5,7 +5,8 @@ import {
   hideWindow,
   onDesktopNotice,
   onEditorOpened,
-  setPinned,
+  onResidentChanged,
+  setResident,
   shortcutUnavailable,
 } from './desktop';
 
@@ -15,6 +16,7 @@ const feedback = document.querySelector<HTMLDivElement>('#feedback')!;
 const cleanup = document.querySelector<HTMLButtonElement>('#cleanup')!;
 const restore = document.querySelector<HTMLButtonElement>('#history')!;
 const theme = document.querySelector<HTMLButtonElement>('#theme')!;
+const actions = document.querySelector<HTMLDivElement>('.window-actions')!;
 const copy = document.querySelector<HTMLButtonElement>('#copy')!;
 const pin = document.querySelector<HTMLButtonElement>('#pin')!;
 const hide = document.querySelector<HTMLButtonElement>('#hide')!;
@@ -27,7 +29,8 @@ const words = new Intl.Segmenter('zh', { granularity: 'word' });
 const han = /\p{Script=Han}/gu;
 let fontSize = defaultSize;
 let copying = false;
-let pinned = false;
+let resident = false;
+let residentHintShown = false;
 let feedbackTimer: number | undefined;
 let checkedShortcut = false;
 
@@ -70,7 +73,16 @@ function adjustSize(size: number) {
   showFeedback(`${Math.round(fontSize * 10) / 10}px`);
 }
 
+function reflectResident(value: boolean) {
+  resident = value;
+  pin.setAttribute('aria-pressed', String(value));
+  pin.title = value ? '退出常驻' : '常驻：钉在最上层，复制后不隐藏';
+  actions.dataset.resident = String(value);
+}
+
 async function hideEditor() {
+  // Hiding the editor always ends resident mode.
+  reflectResident(false);
   try {
     await hideWindow();
   } catch (error) {
@@ -91,7 +103,12 @@ async function copyAndClear() {
     history.push(draft);
     if (history.length > maxHistory) history.shift();
     editor.value = '';
-    await hideEditor();
+    if (resident) {
+      showFeedback('已复制');
+      focusAtEnd();
+    } else {
+      await hideEditor();
+    }
   } catch (error) {
     console.error(error);
     showFeedback('剪贴板写入失败，草稿已保留', 3500);
@@ -138,6 +155,7 @@ updateToolbar();
 focusAtEnd();
 void onEditorOpened(onOpen).catch(console.error);
 void onDesktopNotice((message) => showFeedback(message, 3500)).catch(console.error);
+void onResidentChanged(reflectResident).catch(console.error);
 window.addEventListener('focus', () => {
   if (!checkedShortcut) onOpen();
 });
@@ -162,13 +180,15 @@ theme.addEventListener('click', () => {
 pin.addEventListener('click', async () => {
   pin.disabled = true;
   try {
-    await setPinned(!pinned);
-    pinned = !pinned;
-    pin.setAttribute('aria-pressed', String(pinned));
-    pin.title = pinned ? '取消置顶' : '窗口置顶';
+    const value = await setResident(!resident);
+    reflectResident(value);
+    if (value && !residentHintShown) {
+      residentHintShown = true;
+      showFeedback('常驻：复制后不再隐藏，Esc 收起', 4200);
+    }
   } catch (error) {
     console.error(error);
-    showFeedback('无法更改置顶状态', 3000);
+    showFeedback('无法更改常驻状态', 3000);
   } finally {
     pin.disabled = false;
   }

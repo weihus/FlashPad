@@ -70,7 +70,8 @@ body {
 }
 
 .titlebar:hover .window-actions,
-.titlebar:focus-within .window-actions {
+.titlebar:focus-within .window-actions,
+.window-actions[data-resident='true'] {
   opacity: 1;
   pointer-events: auto;
 }
