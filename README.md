@@ -12,7 +12,7 @@ A minimal desktop scratchpad that lives in your system tray. Press **Alt / Optio
 - **清理多余空行** — 一键去除首尾空行、合并连续空行
 - **字数统计** — 中文按汉字计数，英文按单词计数
 - **明暗主题切换** — 偏好自动记住
-- **常驻模式** — 点击图钉，瞬笺钉在最上层，复制后不再隐藏，适合短时间内反复使用、边看边写；按 `Esc` 或收起窗口即退出，不跨重启
+- **常驻模式** — 点击图钉或按 `Ctrl / Cmd + Shift + P`，瞬笺钉在最上层，复制后不再隐藏，适合短时间内反复使用、边看边写；按 `Esc` 或收起窗口即退出，不跨重启
 - **无边框透明窗口** — 轻盈不抢眼，`Esc` 随时隐藏
 - **开机自启** — 托盘菜单勾选即可（macOS 使用 LaunchAgent）
 - **单实例运行** — 重复启动只会唤出已有窗口
@@ -26,6 +26,7 @@ A minimal desktop scratchpad that lives in your system tray. Press **Alt / Optio
 | `Alt / Option + Space` | 显示 / 隐藏窗口（全局）；常驻时在瞬笺外按下是回到瞬笺 |
 | `Ctrl / Cmd + Enter` | 复制并清空（常驻时窗口留在原地） |
 | `Ctrl / Cmd + Z` | 恢复上一条草稿（编辑区为空时） |
+| `Ctrl / Cmd + Shift + P` | 进入 / 退出常驻（等同点击图钉） |
 | `Ctrl / Cmd + +/-` | 放大 / 缩小字号 |
 | `Ctrl / Cmd + 0` | 恢复默认字号 |
 | `Ctrl / Cmd + 滚轮` | 平滑调整字号 |
@@ -83,7 +84,7 @@ FlashPad is a tiny scratchpad that sits in your system tray. Hit **Alt / Option 
 - Copy-and-go: `Ctrl / Cmd + Enter` copies the draft, clears the editor and hides the window
 - Restore the last draft with `Ctrl / Cmd + Z` (up to 5 recent entries, in memory)
 - Clean up blank lines, live word count (CJK-aware), light/dark theme
-- **Resident mode** — pin the pad on top and copying no longer hides it, for short bursts of repeated use; `Esc` hides it and returns to copy-and-go
+- **Resident mode** — pin the pad with the pushpin or `Ctrl / Cmd + Shift + P` and copying no longer hides it, for short bursts of repeated use; `Esc` hides it and returns to copy-and-go
 - Frameless transparent window, tray menu with launch-at-login toggle, single instance
 - **Drafts are kept in memory only** — nothing is written to disk. Closing the app discards them.
 

@@ -137,6 +137,23 @@ function cleanBlankLines() {
   focusAtEnd();
 }
 
+async function toggleResident() {
+  pin.disabled = true;
+  try {
+    const value = await setResident(!resident);
+    reflectResident(value);
+    if (value && !residentHintShown) {
+      residentHintShown = true;
+      showFeedback('常驻：复制后不再隐藏，Esc 收起', 4200);
+    }
+  } catch (error) {
+    console.error(error);
+    showFeedback('无法更改常驻状态', 3000);
+  } finally {
+    pin.disabled = false;
+  }
+}
+
 function onOpen() {
   focusAtEnd();
   if (checkedShortcut) return;
@@ -177,22 +194,7 @@ theme.addEventListener('click', () => {
   }
 });
 
-pin.addEventListener('click', async () => {
-  pin.disabled = true;
-  try {
-    const value = await setResident(!resident);
-    reflectResident(value);
-    if (value && !residentHintShown) {
-      residentHintShown = true;
-      showFeedback('常驻：复制后不再隐藏，Esc 收起', 4200);
-    }
-  } catch (error) {
-    console.error(error);
-    showFeedback('无法更改常驻状态', 3000);
-  } finally {
-    pin.disabled = false;
-  }
-});
+pin.addEventListener('click', () => void toggleResident());
 
 window.addEventListener('keydown', (event) => {
   if (event.isComposing || event.keyCode === 229) return;
@@ -225,6 +227,12 @@ window.addEventListener('keydown', (event) => {
       if (!event.shiftKey && editor.value === '' && history.length > 0) {
         event.preventDefault();
         if (!event.repeat) restoreDraft();
+      }
+      break;
+    case 'p':
+      if (event.shiftKey) {
+        event.preventDefault();
+        if (!event.repeat) void toggleResident();
       }
       break;
   }
