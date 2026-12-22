@@ -56,7 +56,7 @@ body {
 }
 
 .titlebar {
-  height: 28px;
+  height: 60px;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -73,11 +73,16 @@ body {
 .titlebar:focus-within .window-actions,
 .window-actions[data-resident='true'] {
   opacity: 1;
+}
+
+.titlebar:hover .window-actions .icon-button,
+.titlebar:focus-within .window-actions .icon-button,
+.window-actions[data-resident='true'] .icon-button {
   pointer-events: auto;
 }
 
 .editor-frame {
-  padding: 32px 36px;
+  padding: 0 36px 32px;
 }
 
 #editor {
