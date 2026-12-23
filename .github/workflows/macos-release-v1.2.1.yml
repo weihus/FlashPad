@@ -25,7 +25,7 @@ env:
 jobs:
   macos:
     if: github.repository == 'weihus/FlashPad'
-    name: Build and upload both signed macOS packages
+    name: Complete the remaining Apple Silicon packages
     runs-on: macos-15-intel
     timeout-minutes: 45
     permissions:
@@ -51,7 +51,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-apple-darwin,aarch64-apple-darwin
+          targets: aarch64-apple-darwin
 
       - name: Install frontend dependencies
         run: npm ci
@@ -71,7 +71,7 @@ jobs:
           }));
           JS
 
-      - name: Produce and upload Intel DMG and signed update
+      - name: Produce and upload the signed Apple Silicon update archive
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -81,30 +81,24 @@ jobs:
           tagName: ${{ env.RELEASE_TAG }}
           releaseId: ${{ env.RELEASE_ID }}
           includeUpdaterJson: false
-          args: --target x86_64-apple-darwin --config src-tauri/tauri.release.override.json
+          args: --target aarch64-apple-darwin --bundles app --config src-tauri/tauri.release.override.json
 
-      - name: Produce and upload Apple Silicon DMG and signed update
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5
+      - name: Create and verify the Apple Silicon DMG without Finder layout automation
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ env.RELEASE_TAG }}
-          releaseId: ${{ env.RELEASE_ID }}
-          includeUpdaterJson: false
-          args: --target aarch64-apple-darwin --config src-tauri/tauri.release.override.json
-
-      - name: Verify both architectures and DMG checksums
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for pair in 'x86_64 x64' 'aarch64 aarch64'; do
-            read -r target suffix <<< "$pair"
-            bundle="src-tauri/target/$target-apple-darwin/release/bundle"
-            arch="$target"
-            [[ "$arch" != aarch64 ]] || arch=arm64
-            lipo "$bundle/macos/FlashPad.app/Contents/MacOS/flashpad" -verify_arch "$arch"
-            hdiutil verify "$bundle/dmg/FlashPad_1.2.1_$suffix.dmg"
-          done
+          root=$(mktemp -d "${RUNNER_TEMP}/flashpad-dmg.XXXXXX")
+          stage="$root/stage"
+          mkdir "$stage"
+          app='src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FlashPad.app'
+          lipo "$app/Contents/MacOS/flashpad" -verify_arch arm64
+          test -s "$app.tar.gz.sig"
+          ditto "$app" "$stage/FlashPad.app"
+          ln -s /Applications "$stage/Applications"
+          dmg="$root/FlashPad_1.2.1_aarch64.dmg"
+          hdiutil create -srcfolder "$stage" -volname FlashPad -fs HFS+ -format UDZO "$dmg"
+          hdiutil verify "$dmg"
+          gh release upload "$RELEASE_TAG" "$dmg"
 
   publish:
     name: Verify all uploaded assets and publish the stable release
