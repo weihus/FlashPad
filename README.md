@@ -13,7 +13,7 @@ A minimal desktop scratchpad that lives in your system tray. Press **Alt / Optio
 - **字数统计** — 中文按汉字计数，英文按单词计数
 - **明暗主题切换** — 偏好自动记住
 - **常驻模式** — 点击图钉或按 `Ctrl / Cmd + Shift + P`，瞬笺钉在最上层，复制后不再隐藏，适合短时间内反复使用、边看边写；按 `Esc` 或收起窗口即退出，不跨重启
-- **无边框透明窗口** — 从四边或四角拖动调整大小，下次打开恢复上次尺寸
+- **无边框透明窗口** — 从四边或四角拖动调整大小，再次打开或退出重启后恢复上次的尺寸和位置（部分 Wayland 桌面由系统决定窗口位置）
 - **窗口预设** — 内置窄窗、标准、大窗三档。鼠标移到标题栏，打开「窗口预设」，用「保存当前」覆盖任意一档
 - **软件更新** — 后台检查稳定版，也可从托盘点「检查更新」。下载与安装分别确认，不会自动重启或清掉当前草稿
 - **开机自启** — 托盘菜单勾选即可（macOS 使用 LaunchAgent）
@@ -94,7 +94,7 @@ FlashPad is a tiny scratchpad that sits in your system tray. Hit **Alt / Option 
 - Restore the last draft with `Ctrl / Cmd + Z` (up to 5 recent entries, in memory)
 - Clean up blank lines, live word count (CJK-aware), light/dark theme
 - **Resident mode** — pin the pad with the pushpin or `Ctrl / Cmd + Shift + P` and copying no longer hides it, for short bursts of repeated use; `Esc` hides it and returns to copy-and-go
-- Frameless window with edge and corner resizing. The last size is restored on launch.
+- Frameless window with edge and corner resizing. The last size and position are restored when reopening, including after a restart. On some Wayland desktops, the compositor controls window placement.
 - Three customizable window sizes. Hover over the title bar to open the preset panel and save the current size to a slot. Use `Ctrl / Cmd + Shift + 1 / 2 / 3` to switch while FlashPad has focus.
 - Background checks for stable updates, with separate confirmation to download and install. You can also check manually from the tray.
 - Tray menu with launch-at-login toggle, single instance

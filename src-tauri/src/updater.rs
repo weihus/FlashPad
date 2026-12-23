@@ -307,7 +307,7 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         (update, bytes)
     };
     publish(&app);
-    window_layout::flush(&app);
+    window_layout::save(&app);
     let install = async_runtime::spawn_blocking(move || {
         let result = update.install(&bytes);
         (bytes, result)

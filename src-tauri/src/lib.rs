@@ -58,6 +58,7 @@ fn dismiss_editor(app: &AppHandle) -> tauri::Result<()> {
         }
         let _ = window.emit("resident-changed", false);
     }
+    window_layout::save(app);
     window.hide()
 }
 
@@ -77,11 +78,13 @@ fn show_editor(app: &AppHandle, toggle: bool, notify_editor: bool) -> tauri::Res
             return dismiss_editor(app);
         }
     } else {
-        window.center()?;
-        window.show()?;
         if window.is_minimized()? {
             window.unminimize()?;
         }
+        if let Err(error) = window_layout::restore(&window) {
+            eprintln!("FlashPad window layout: {error}");
+        }
+        window.show()?;
     }
     window.set_focus()?;
     if notify_editor {
@@ -266,15 +269,23 @@ pub fn run() {
                         eprintln!("FlashPad window: {error}");
                     }
                 }
-                WindowEvent::Resized(size) => window_layout::resized(window, *size),
+                WindowEvent::Moved(position) => {
+                    window_layout::geometry_changed(window, None, Some(*position))
+                }
+                WindowEvent::Resized(size) => {
+                    window_layout::geometry_changed(window, Some(*size), None)
+                }
+                WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
+                    window_layout::geometry_changed(window, Some(*new_inner_size), None);
+                }
                 _ => {}
             }
         })
         .build(tauri::generate_context!())
         .expect("failed to build FlashPad")
-        .run(|app, event| {
-            if matches!(event, RunEvent::Exit) {
-                window_layout::flush(app);
-            }
+        .run(|app, event| match event {
+            RunEvent::ExitRequested { .. } => window_layout::save(app),
+            RunEvent::Exit => window_layout::flush(app),
+            _ => {}
         });
 }
