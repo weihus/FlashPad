@@ -1,3 +1,4 @@
+mod updater;
 mod window_layout;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,7 +61,7 @@ fn dismiss_editor(app: &AppHandle) -> tauri::Result<()> {
     window.hide()
 }
 
-fn show_editor(app: &AppHandle, toggle: bool) -> tauri::Result<()> {
+fn show_editor(app: &AppHandle, toggle: bool, notify_editor: bool) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return Ok(());
     };
@@ -83,7 +84,23 @@ fn show_editor(app: &AppHandle, toggle: bool) -> tauri::Result<()> {
         }
     }
     window.set_focus()?;
-    window.emit("editor-opened", ())
+    if notify_editor {
+        window.emit("editor-opened", ())?;
+    }
+    Ok(())
+}
+
+fn request_editor_update(app: &AppHandle) {
+    let handle = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || {
+        if let Err(error) = show_editor(&handle, false, false)
+            .and_then(|()| handle.emit_to(MAIN_WINDOW, "update-panel-requested", ()))
+        {
+            eprintln!("FlashPad window: {error}");
+        }
+    }) {
+        eprintln!("FlashPad window: {error}");
+    }
 }
 
 fn request_editor(app: &AppHandle, toggle: bool) {
@@ -97,7 +114,7 @@ fn request_editor(app: &AppHandle, toggle: bool) {
                 .store(true, Ordering::Relaxed);
             return;
         }
-        if let Err(error) = show_editor(&handle, toggle) {
+        if let Err(error) = show_editor(&handle, toggle, true) {
             eprintln!("FlashPad window: {error}");
         }
     }) {
@@ -119,8 +136,10 @@ fn setup_tray(app: &App) -> tauri::Result<()> {
         startup_status.unwrap_or(false),
         None::<&str>,
     )?;
+    let update = MenuItem::with_id(app, "updates", "检查更新…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &startup, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &startup, &update, &quit])?;
+    updater::setup(app.handle(), update);
 
     #[cfg(target_os = "macos")]
     let icon = include_bytes!("../icons/tray-template.png");
@@ -153,6 +172,7 @@ fn setup_tray(app: &App) -> tauri::Result<()> {
                     let _ = startup.set_checked(enabled);
                 }
             }
+            "updates" => updater::tray_action(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -189,6 +209,8 @@ pub fn run() {
             None,
         ))
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(updater::plugin())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
@@ -206,7 +228,13 @@ pub fn run() {
             window_layout::save_window_preset,
             window_layout::apply_window_preset,
             window_layout::window_resize_bounds,
-            window_layout::set_window_resize_bounds
+            window_layout::set_window_resize_bounds,
+            updater::update_status,
+            updater::take_update_panel_request,
+            updater::check_for_update,
+            updater::download_update,
+            updater::install_update,
+            updater::open_update_release
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]

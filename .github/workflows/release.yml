@@ -8,20 +8,72 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-tag-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  publish:
-    name: Publish ${{ matrix.platform }}
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+      prerelease: ${{ steps.draft.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the release manifest
+        run: python3 -I -B -m unittest discover -s .github/scripts
+      - name: Prepare a draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+          HAS_UPDATER_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo 'Expected a vX.Y.Z or vX.Y.Z-suffix tag.' >&2
+            exit 1
+          fi
+          version="${tag#v}"
+          version="${version%%-*}"
+          test "$version" = "$(jq -r .version src-tauri/tauri.conf.json)"
+          test "$version" = "$(jq -r .version package.json)"
+          prerelease=false
+          if [[ "$tag" == *-* ]]; then
+            prerelease=true
+          elif [[ -z "$UPDATER_PUBLIC_KEY" || "$HAS_UPDATER_PRIVATE_KEY" != true ]]; then
+            echo 'Set TAURI_UPDATER_PUBLIC_KEY (variable) and TAURI_SIGNING_PRIVATE_KEY (secret) before releasing.' >&2
+            exit 1
+          fi
+
+          endpoint="repos/$GITHUB_REPOSITORY/releases"
+          draft=$(gh api --paginate --slurp "$endpoint" | jq -c --arg tag "$tag" '[.[][] | select(.tag_name == $tag)] | first // empty')
+          if [[ -z "$draft" ]]; then
+            draft=$(gh api --method POST "$endpoint" -f tag_name="$tag" -f name="FlashPad $tag" \
+              -f body='See the assets below to download and install this version.' -F draft=true -F prerelease="$prerelease")
+          fi
+          jq -e --argjson pre "$prerelease" '.draft and (.prerelease == $pre)' <<< "$draft" > /dev/null
+          echo "release_id=$(jq -r .id <<< "$draft")" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.platform }} (${{ matrix.arch }})
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: macos-latest
+            arch: aarch64
             args: --target aarch64-apple-darwin
           - platform: macos-latest
+            arch: x86_64
             args: --target x86_64-apple-darwin
           - platform: ubuntu-22.04
+            arch: x86_64
             args: ''
           - platform: windows-latest
+            arch: x86_64
             args: ''
 
     runs-on: ${{ matrix.platform }}
@@ -52,15 +104,79 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build and upload Tauri app
-        uses: tauri-apps/tauri-action@v0
+      - name: Test signed updates without installing
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          npm run build
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          bash scripts/test-signed-update.sh
+
+      - name: Enable the signed stable updater
+        if: needs.prepare.outputs.prerelease == 'false'
+        shell: bash
+        env:
+          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs';
+          const pubkey = process.env.UPDATER_PUBLIC_KEY.trim();
+          if (!pubkey) throw new Error('Missing Tauri updater public key');
+          const endpoint = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`;
+          writeFileSync('src-tauri/tauri.release.override.json', JSON.stringify({
+            bundle: { createUpdaterArtifacts: true },
+            plugins: { updater: { pubkey, endpoints: [endpoint], requireSignedVersion: true } },
+          }));
+          JS
+
+      - name: Build and upload Tauri app to the draft
+        # Pinned v0 revision: includes .sig assets independently of includeUpdaterJson.
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.prepare.outputs.prerelease == 'false' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.prepare.outputs.prerelease == 'false' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'FlashPad ${{ github.ref_name }}'
-          releaseBody: 'See the assets below to download and install this version.'
-          releaseDraft: false
-          # A tag with a pre-release suffix (v1.1.0-rc.1) is published as a pre-release.
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          args: ${{ matrix.args }}
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          includeUpdaterJson: false
+          args: ${{ matrix.args }} ${{ needs.prepare.outputs.prerelease == 'false' && '--config src-tauri/tauri.release.override.json' || '' }}
+
+  publish:
+    name: Verify and publish the complete release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: flashpad-publish-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the updater signature verifier
+        if: needs.prepare.outputs.prerelease == 'false'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+      - name: Verify the draft and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+        run: |
+          temp=$(mktemp -d)
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$temp/draft.json"
+          latest=''
+          if [[ "$PRERELEASE" == false ]]; then
+            mkdir "$temp/signatures"
+            gh release download "$GITHUB_REF_NAME" --dir "$temp/signatures" --pattern '*.sig' \
+              --pattern '*.app.tar.gz' --pattern '*.AppImage' --pattern '*.exe' --pattern '*.msi'
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          fi
+          python3 -I .github/scripts/release_manifest.py --tag "$GITHUB_REF_NAME" --draft "$temp/draft.json" \
+            --signatures "$temp/signatures" --repository-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --published-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --latest-stable "$latest" --output "$temp/latest.json"
+          if [[ "$PRERELEASE" == false ]]; then
+            gh release upload "$GITHUB_REF_NAME" "$temp/latest.json" --clobber
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          else
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest=false
+          fi

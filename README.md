@@ -15,6 +15,7 @@ A minimal desktop scratchpad that lives in your system tray. Press **Alt / Optio
 - **常驻模式** — 点击图钉或按 `Ctrl / Cmd + Shift + P`，瞬笺钉在最上层，复制后不再隐藏，适合短时间内反复使用、边看边写；按 `Esc` 或收起窗口即退出，不跨重启
 - **无边框透明窗口** — 从四边或四角拖动调整大小，下次打开恢复上次尺寸
 - **窗口预设** — 内置窄窗、标准、大窗三档。鼠标移到标题栏，打开「窗口预设」，用「保存当前」覆盖任意一档
+- **软件更新** — 后台检查稳定版，也可从托盘点「检查更新」。下载与安装分别确认，不会自动重启或清掉当前草稿
 - **开机自启** — 托盘菜单勾选即可（macOS 使用 LaunchAgent）
 - **单实例运行** — 重复启动只会唤出已有窗口
 
@@ -32,7 +33,7 @@ A minimal desktop scratchpad that lives in your system tray. Press **Alt / Optio
 | `Ctrl / Cmd + +/-` | 放大 / 缩小字号 |
 | `Ctrl / Cmd + 0` | 恢复默认字号 |
 | `Ctrl / Cmd + 滚轮` | 平滑调整字号 |
-| `Esc` | 关闭已打开的窗口预设面板，或隐藏窗口并退出常驻 |
+| `Esc` | 关闭已打开的更新或窗口预设面板，或隐藏窗口并退出常驻 |
 
 ## 安装
 
@@ -44,6 +45,10 @@ A minimal desktop scratchpad that lives in your system tray. Press **Alt / Optio
 | macOS (Apple Silicon) | `FlashPad_x.y.z_aarch64.dmg` |
 | macOS (Intel) | `FlashPad_x.y.z_x64.dmg` |
 | Linux | `FlashPad_x.y.z_amd64.AppImage` / `.deb` / `.rpm` |
+
+### 更新
+
+`v1.1.0` 及更早的版本需要先从 Releases 手动安装一次。自 `v1.2.0` 起，官方稳定版的 Windows 安装包、macOS 和 Linux AppImage 支持应用内更新。Linux `.deb` / `.rpm` 请通过包管理器或从 Releases 更新。准备安装前，请先复制出当前草稿；重启也会清空草稿历史。
 
 ### Apple 芯片 Mac 首次启动
 
@@ -65,6 +70,8 @@ npm install
 npm run tauri dev      # 开发模式
 npm run tauri build    # 构建安装包，产物在 src-tauri/target/release/bundle/
 ```
+
+维护者可参考[正式版发布与更新签名](docs/releasing.md)。
 
 ## 技术栈
 
@@ -89,12 +96,13 @@ FlashPad is a tiny scratchpad that sits in your system tray. Hit **Alt / Option 
 - **Resident mode** — pin the pad with the pushpin or `Ctrl / Cmd + Shift + P` and copying no longer hides it, for short bursts of repeated use; `Esc` hides it and returns to copy-and-go
 - Frameless window with edge and corner resizing. The last size is restored on launch.
 - Three customizable window sizes. Hover over the title bar to open the preset panel and save the current size to a slot. Use `Ctrl / Cmd + Shift + 1 / 2 / 3` to switch while FlashPad has focus.
+- Background checks for stable updates, with separate confirmation to download and install. You can also check manually from the tray.
 - Tray menu with launch-at-login toggle, single instance
 - **Drafts are kept in memory only** — nothing is written to disk. Closing the app discards them.
 
 ### Install
 
-Download the installer for your platform from the [Releases](https://github.com/weihus/FlashPad/releases) page.
+Download the installer for your platform from the [Releases](https://github.com/weihus/FlashPad/releases) page. Upgrading from v1.1.0 or earlier requires one manual install. Official stable Windows, macOS, and Linux AppImage builds from v1.2.0 onward can update in-app. For Linux `.deb` and `.rpm`, use your package manager or Releases. Copy out the current draft before installing; restarting clears the in-memory draft history.
 
 #### First launch on an Apple Silicon Mac
 

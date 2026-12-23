@@ -76,3 +76,34 @@ export function windowResizeBounds() {
 export function setWindowResizeBounds(bounds: WindowBounds) {
   return invoke('set_window_resize_bounds', { bounds });
 }
+
+export type UpdateStatus = 'disabled' | 'manual' | 'idle' | 'checking' | 'current' |
+  'checkFailed' | 'available' | 'downloading' | 'downloadFailed' | 'ready' | 'installing' | 'installFailed';
+
+export interface UpdateView {
+  revision: number;
+  status: UpdateStatus;
+  version: string | null;
+  percent: number | null;
+}
+
+export function updateStatus() {
+  return invoke<UpdateView>('update_status');
+}
+
+export function onUpdateStatus(callback: (view: UpdateView) => void) {
+  return listen<UpdateView>('update-status', ({ payload }) => callback(payload));
+}
+
+export function onUpdatePanelRequested(callback: () => void) {
+  return listen('update-panel-requested', callback);
+}
+
+export function takeUpdatePanelRequest() {
+  return invoke<boolean>('take_update_panel_request');
+}
+
+export const checkForUpdate = () => invoke('check_for_update');
+export const downloadUpdate = () => invoke('download_update');
+export const installUpdate = () => invoke('install_update');
+export const openUpdateRelease = () => invoke('open_update_release');

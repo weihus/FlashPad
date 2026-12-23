@@ -1,6 +1,6 @@
 [package]
 name = "flashpad"
-version = "1.1.0"
+version = "1.2.0"
 description = "FlashPad desktop scratchpad"
 edition = "2021"
 rust-version = "1.90"
@@ -20,7 +20,12 @@ tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-ap
 tauri-plugin-autostart = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2.14.1"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 
 [profile.release]
 opt-level = "s"

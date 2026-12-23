@@ -9,6 +9,7 @@ import {
   setResident,
   shortcutUnavailable,
 } from './desktop';
+import { closeUpdatePanel, setupUpdateUi } from './update-ui';
 import { closeWindowPresets, setupWindowLayout } from './window-layout';
 
 const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
@@ -30,6 +31,8 @@ const words = new Intl.Segmenter('zh', { granularity: 'word' });
 const han = /\p{Script=Han}/gu;
 let fontSize = defaultSize;
 let copying = false;
+let composing = false;
+let installingUpdate = false;
 let resident = false;
 let residentHintShown = false;
 let feedbackTimer: number | undefined;
@@ -58,9 +61,11 @@ function updateToolbar() {
   }
   count.textContent = `${total} 字`;
   const empty = editor.value === '';
-  copy.disabled = copying || empty;
-  cleanup.disabled = copying || empty;
-  restore.disabled = copying || !empty || history.length === 0;
+  const locked = copying || installingUpdate;
+  editor.readOnly = locked;
+  copy.disabled = locked || empty;
+  cleanup.disabled = locked || empty;
+  restore.disabled = locked || !empty || history.length === 0;
 }
 
 function applyTheme(dark: boolean) {
@@ -82,6 +87,7 @@ function reflectResident(value: boolean) {
 }
 
 async function hideEditor() {
+  closeUpdatePanel();
   closeWindowPresets();
   // Hiding the editor always ends resident mode.
   reflectResident(false);
@@ -94,10 +100,9 @@ async function hideEditor() {
 }
 
 async function copyAndClear() {
-  if (copying || editor.value === '') return;
+  if (copying || installingUpdate || editor.value === '') return;
   const draft = editor.value;
   copying = true;
-  editor.readOnly = true;
   updateToolbar();
 
   try {
@@ -116,13 +121,12 @@ async function copyAndClear() {
     showFeedback('剪贴板写入失败，草稿已保留', 3500);
   } finally {
     copying = false;
-    editor.readOnly = false;
     updateToolbar();
   }
 }
 
 function restoreDraft() {
-  if (copying || editor.value !== '') return;
+  if (copying || installingUpdate || editor.value !== '') return;
   const draft = history.pop();
   if (draft === undefined) return;
   editor.value = draft;
@@ -131,6 +135,7 @@ function restoreDraft() {
 }
 
 function cleanBlankLines() {
+  if (copying || installingUpdate) return;
   const text = editor.value;
   editor.value = text.trim() === '' ? '' : text
     .replace(/^(?:[^\S\n]*\n)+|(?:\n[^\S\n]*)+$/g, '')
@@ -176,6 +181,18 @@ try {
 updateToolbar();
 focusAtEnd();
 setupWindowLayout(() => editor.focus({ preventScroll: true }), showFeedback);
+setupUpdateUi({
+  beforeOpen: closeWindowPresets,
+  focusEditor: () => editor.focus({ preventScroll: true }),
+  installBlocked: () => {
+    if (copying || composing) return '请等复制或输入完成后再安装。';
+    if (editor.value !== '') return '请先复制或清空当前草稿，再安装更新。';
+  },
+  lockEditor: (locked) => {
+    installingUpdate = locked;
+    updateToolbar();
+  },
+});
 void onEditorOpened(onOpen).catch(console.error);
 void onDesktopNotice((message) => showFeedback(message, 3500)).catch(console.error);
 void onResidentChanged(reflectResident).catch(console.error);
@@ -184,6 +201,8 @@ window.addEventListener('focus', () => {
 });
 
 editor.addEventListener('input', updateToolbar);
+editor.addEventListener('compositionstart', () => { composing = true; });
+editor.addEventListener('compositionend', () => { composing = false; });
 copy.addEventListener('click', () => void copyAndClear());
 restore.addEventListener('click', restoreDraft);
 cleanup.addEventListener('click', cleanBlankLines);
@@ -207,7 +226,7 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     event.preventDefault();
     if (event.repeat) return;
-    if (closeWindowPresets()) editor.focus({ preventScroll: true });
+    if (closeUpdatePanel() || closeWindowPresets()) editor.focus({ preventScroll: true });
     else if (!copying) void hideEditor();
     return;
   }
