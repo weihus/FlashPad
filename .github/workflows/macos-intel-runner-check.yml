@@ -1,0 +1,46 @@
+name: macOS Intel runner check
+
+on:
+  push:
+    branches:
+      - ci/macos-15-intel-check-v1.2.1
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build both Mac app architectures on an Intel runner
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    steps:
+      - name: Identify the runner
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build and verify the Intel application
+        run: |
+          npm run tauri -- build --ci --target x86_64-apple-darwin --bundles app
+          lipo -verify_arch x86_64 src-tauri/target/x86_64-apple-darwin/release/bundle/macos/FlashPad.app/Contents/MacOS/flashpad
+
+      - name: Cross-compile and verify the Apple Silicon application
+        run: |
+          npm run tauri -- build --ci --target aarch64-apple-darwin --bundles app
+          lipo -verify_arch arm64 src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FlashPad.app/Contents/MacOS/flashpad
