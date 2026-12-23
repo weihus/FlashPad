@@ -1,6 +1,6 @@
 [package]
 name = "flashpad"
-version = "1.2.0"
+version = "1.2.1"
 description = "FlashPad desktop scratchpad"
 edition = "2021"
 rust-version = "1.90"
