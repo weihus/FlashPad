@@ -38,9 +38,13 @@ jobs:
       - name: Build and verify the Intel application
         run: |
           npm run tauri -- build --ci --target x86_64-apple-darwin --bundles app
-          lipo -verify_arch x86_64 src-tauri/target/x86_64-apple-darwin/release/bundle/macos/FlashPad.app/Contents/MacOS/flashpad
+          binary=src-tauri/target/x86_64-apple-darwin/release/bundle/macos/FlashPad.app/Contents/MacOS/flashpad
+          lipo "$binary" -info
+          lipo "$binary" -verify_arch x86_64
 
       - name: Cross-compile and verify the Apple Silicon application
         run: |
           npm run tauri -- build --ci --target aarch64-apple-darwin --bundles app
-          lipo -verify_arch arm64 src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FlashPad.app/Contents/MacOS/flashpad
+          binary=src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FlashPad.app/Contents/MacOS/flashpad
+          lipo "$binary" -info
+          lipo "$binary" -verify_arch arm64
