@@ -1,0 +1,144 @@
+name: Complete signed macOS release for v1.2.1
+
+on:
+  push:
+    branches:
+      - ci/macos-release-v1.2.1
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# Do not let the original tag workflow and this backfill write the same draft at once.
+concurrency:
+  group: release-tag-refs/tags/v1.2.1
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: v1.2.1
+  RELEASE_ID: '494066444'
+  RELEASE_COMMIT: e2519bfc021b0463607e832da2625f26b091ef6e
+
+jobs:
+  macos:
+    if: github.repository == 'weihus/FlashPad'
+    name: Build and upload both signed macOS packages
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v1.2.1
+          persist-credentials: false
+
+      - name: Verify the immutable source and existing stable draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          test "$(uname -m)" = x86_64
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            | jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft and (.prerelease | not)' >/dev/null
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Use the existing stable updater endpoint and public key
+        env:
+          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs';
+          const pubkey = process.env.UPDATER_PUBLIC_KEY.trim();
+          if (!pubkey) throw new Error('Missing Tauri updater public key');
+          const endpoint = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`;
+          writeFileSync('src-tauri/tauri.release.override.json', JSON.stringify({
+            bundle: { createUpdaterArtifacts: true },
+            plugins: { updater: { pubkey, endpoints: [endpoint], requireSignedVersion: true } },
+          }));
+          JS
+
+      - name: Produce and upload Intel DMG and signed update
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseId: ${{ env.RELEASE_ID }}
+          includeUpdaterJson: false
+          args: --target x86_64-apple-darwin --config src-tauri/tauri.release.override.json
+
+      - name: Produce and upload Apple Silicon DMG and signed update
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseId: ${{ env.RELEASE_ID }}
+          includeUpdaterJson: false
+          args: --target aarch64-apple-darwin --config src-tauri/tauri.release.override.json
+
+      - name: Verify both architectures and DMG checksums
+        run: |
+          for pair in 'x86_64 x64' 'aarch64 aarch64'; do
+            read -r target suffix <<< "$pair"
+            bundle="src-tauri/target/$target-apple-darwin/release/bundle"
+            arch="$target"
+            [[ "$arch" != aarch64 ]] || arch=arm64
+            lipo "$bundle/macos/FlashPad.app/Contents/MacOS/flashpad" -verify_arch "$arch"
+            hdiutil verify "$bundle/dmg/FlashPad_1.2.1_$suffix.dmg"
+          done
+
+  publish:
+    name: Verify all uploaded assets and publish the stable release
+    needs: macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: flashpad-publish-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v1.2.1
+          persist-credentials: false
+
+      - name: Install the official signature verifier
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+
+      - name: Verify all five signed installers before making the release public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          temp=$(mktemp -d)
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$temp/draft.json"
+          gh release download "$RELEASE_TAG" --dir "$temp" --pattern '*.sig' \
+            --pattern '*.app.tar.gz' --pattern '*.AppImage' --pattern '*.exe' --pattern '*.msi'
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          python3 -I .github/scripts/release_manifest.py --tag "$RELEASE_TAG" --draft "$temp/draft.json" \
+            --signatures "$temp" --repository-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --published-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --latest-stable "$latest" --output "$temp/latest.json"
+          gh release upload "$RELEASE_TAG" "$temp/latest.json" --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --latest
