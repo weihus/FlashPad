@@ -20,6 +20,8 @@
         "minWidth": 380,
         "minHeight": 260,
         "center": true,
+        "create": false,
+        "resizable": true,
         "visible": false,
         "decorations": false,
         "transparent": true,

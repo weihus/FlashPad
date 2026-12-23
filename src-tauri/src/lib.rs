@@ -1,10 +1,12 @@
+mod window_layout;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{
     image::Image,
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    App, AppHandle, Emitter, Manager, WindowEvent,
+    App, AppHandle, Emitter, Manager, RunEvent, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -199,12 +201,18 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             shortcut_unavailable,
             set_resident,
-            hide_editor
+            hide_editor,
+            window_layout::window_presets,
+            window_layout::save_window_preset,
+            window_layout::apply_window_preset,
+            window_layout::window_resize_bounds,
+            window_layout::set_window_resize_bounds
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            window_layout::setup(app)?;
             setup_tray(app)?;
             let unavailable = app
                 .global_shortcut()
@@ -220,15 +228,25 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == MAIN_WINDOW {
-                if let WindowEvent::CloseRequested { api, .. } = event {
+            if window.label() != MAIN_WINDOW {
+                return;
+            }
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     if let Err(error) = dismiss_editor(window.app_handle()) {
                         eprintln!("FlashPad window: {error}");
                     }
                 }
+                WindowEvent::Resized(size) => window_layout::resized(window, *size),
+                _ => {}
             }
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run FlashPad");
+        .build(tauri::generate_context!())
+        .expect("failed to build FlashPad")
+        .run(|app, event| {
+            if matches!(event, RunEvent::Exit) {
+                window_layout::flush(app);
+            }
+        });
 }

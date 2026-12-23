@@ -9,6 +9,7 @@ import {
   setResident,
   shortcutUnavailable,
 } from './desktop';
+import { closeWindowPresets, setupWindowLayout } from './window-layout';
 
 const editor = document.querySelector<HTMLTextAreaElement>('#editor')!;
 const count = document.querySelector<HTMLSpanElement>('#word-count')!;
@@ -81,6 +82,7 @@ function reflectResident(value: boolean) {
 }
 
 async function hideEditor() {
+  closeWindowPresets();
   // Hiding the editor always ends resident mode.
   reflectResident(false);
   try {
@@ -157,6 +159,7 @@ async function toggleResident() {
 }
 
 function onOpen() {
+  closeWindowPresets();
   focusAtEnd();
   if (checkedShortcut) return;
   checkedShortcut = true;
@@ -172,6 +175,7 @@ try {
 }
 updateToolbar();
 focusAtEnd();
+setupWindowLayout(() => editor.focus({ preventScroll: true }), showFeedback);
 void onEditorOpened(onOpen).catch(console.error);
 void onDesktopNotice((message) => showFeedback(message, 3500)).catch(console.error);
 void onResidentChanged(reflectResident).catch(console.error);
@@ -202,7 +206,9 @@ window.addEventListener('keydown', (event) => {
   if (event.isComposing || event.keyCode === 229) return;
   if (event.key === 'Escape') {
     event.preventDefault();
-    if (!copying && !event.repeat) void hideEditor();
+    if (event.repeat) return;
+    if (closeWindowPresets()) editor.focus({ preventScroll: true });
+    else if (!copying) void hideEditor();
     return;
   }
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return;

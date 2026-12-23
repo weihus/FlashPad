@@ -13,7 +13,8 @@ A minimal desktop scratchpad that lives in your system tray. Press **Alt / Optio
 - **字数统计** — 中文按汉字计数，英文按单词计数
 - **明暗主题切换** — 偏好自动记住
 - **常驻模式** — 点击图钉或按 `Ctrl / Cmd + Shift + P`，瞬笺钉在最上层，复制后不再隐藏，适合短时间内反复使用、边看边写；按 `Esc` 或收起窗口即退出，不跨重启
-- **无边框透明窗口** — 轻盈不抢眼，`Esc` 随时隐藏
+- **无边框透明窗口** — 从四边或四角拖动调整大小，下次打开恢复上次尺寸
+- **窗口预设** — 内置窄窗、标准、大窗三档。鼠标移到标题栏，打开「窗口预设」，用「保存当前」覆盖任意一档
 - **开机自启** — 托盘菜单勾选即可（macOS 使用 LaunchAgent）
 - **单实例运行** — 重复启动只会唤出已有窗口
 
@@ -27,10 +28,11 @@ A minimal desktop scratchpad that lives in your system tray. Press **Alt / Optio
 | `Ctrl / Cmd + Enter` | 复制并清空（常驻时窗口留在原地） |
 | `Ctrl / Cmd + Z` | 恢复上一条草稿（编辑区为空时） |
 | `Ctrl / Cmd + Shift + P` | 进入 / 退出常驻（等同点击图钉） |
+| `Ctrl / Cmd + Shift + 1 / 2 / 3` | 在瞬笺内切换窗口预设 |
 | `Ctrl / Cmd + +/-` | 放大 / 缩小字号 |
 | `Ctrl / Cmd + 0` | 恢复默认字号 |
 | `Ctrl / Cmd + 滚轮` | 平滑调整字号 |
-| `Esc` | 隐藏窗口，并退出常驻 |
+| `Esc` | 关闭已打开的窗口预设面板，或隐藏窗口并退出常驻 |
 
 ## 安装
 
@@ -85,7 +87,9 @@ FlashPad is a tiny scratchpad that sits in your system tray. Hit **Alt / Option 
 - Restore the last draft with `Ctrl / Cmd + Z` (up to 5 recent entries, in memory)
 - Clean up blank lines, live word count (CJK-aware), light/dark theme
 - **Resident mode** — pin the pad with the pushpin or `Ctrl / Cmd + Shift + P` and copying no longer hides it, for short bursts of repeated use; `Esc` hides it and returns to copy-and-go
-- Frameless transparent window, tray menu with launch-at-login toggle, single instance
+- Frameless window with edge and corner resizing. The last size is restored on launch.
+- Three customizable window sizes. Hover over the title bar to open the preset panel and save the current size to a slot. Use `Ctrl / Cmd + Shift + 1 / 2 / 3` to switch while FlashPad has focus.
+- Tray menu with launch-at-login toggle, single instance
 - **Drafts are kept in memory only** — nothing is written to disk. Closing the app discards them.
 
 ### Install
