@@ -1,0 +1,39 @@
+name: macOS 15 runner check
+
+on:
+  push:
+    branches:
+      - ci/macos-15-runner-check-v1.2.1
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Apple Silicon app on macOS 15
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Identify the runner
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Build without release signing or upload
+        run: |
+          npm ci
+          npm run tauri -- build --ci --target aarch64-apple-darwin --bundles app
+          file src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FlashPad.app/Contents/MacOS/flashpad
